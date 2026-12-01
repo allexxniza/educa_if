@@ -5,7 +5,7 @@ function writeJson(key,value){localStorage.setItem(key,JSON.stringify(value))}
 
 function enhanceAccountNavigation(){
   const user=currentAccount(),actions=document.querySelector('.nav-actions');
-  if(user&&actions){const target=user.role==='instrutor'?'painel-instrutor.html':'minha-area.html';actions.innerHTML=`<a class="nav-profile" href="${target}"><span class="profile-dot">${user.name.split(' ').map(part=>part[0]).slice(0,2).join('').toUpperCase()}</span><span>Olá, ${user.name.split(' ')[0]}</span></a><button class="nav-logout" type="button">Sair</button>`;actions.querySelector('.nav-logout').addEventListener('click',()=>{localStorage.removeItem('educaif-active');location.href='index.html'})}
+  if(user&&actions){const isInstructor=user.role==='instrutor',target=isInstructor?'painel-instrutor.html':'minha-area.html',roleLabel=isInstructor?'Instrutor':'Aluno';actions.innerHTML=`<a class="nav-profile" href="${target}" aria-label="${roleLabel}: ${user.name}"><span class="profile-dot">${user.name.split(' ').map(part=>part[0]).slice(0,2).join('').toUpperCase()}</span><span class="nav-profile-name">Olá, ${user.name.split(' ')[0]}</span><span class="role-pill">${roleLabel}</span></a><button class="nav-logout" type="button">Sair</button>`;actions.querySelector('.nav-logout').addEventListener('click',()=>{localStorage.removeItem('educaif-active');location.href='index.html'})}
   const footerLinks=document.querySelector('.footer-main .footer-col:last-child');
   if(footerLinks&&!footerLinks.querySelector('a[href="minha-area.html"]'))footerLinks.insertAdjacentHTML('beforeend','<a href="minha-area.html">Minha área de aluno</a><a href="painel-instrutor.html">Painel do instrutor</a>');
 }
