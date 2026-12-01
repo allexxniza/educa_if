@@ -17,10 +17,10 @@ iniciar-educaif.bat       Inicia o site local no Windows
 
 ## Abrir o site
 
-No Windows, execute `iniciar-educaif.bat` e acesse <http://127.0.0.1:8000/>. É necessário ter Python instalado. Ou rode a partir da raiz do projeto:
+No Windows, execute `iniciar-educaif.bat` e acesse <http://127.0.0.1:8000/>. O iniciador usa Node.js e o servidor estático do próprio projeto. Ou rode a partir da raiz do projeto:
 
 ```bash
-python -m http.server 8000 --bind 127.0.0.1 --directory frontend
+node serve.mjs
 ```
 
 ## Supabase
