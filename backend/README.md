@@ -1,6 +1,6 @@
 # Backend EducaIF — Supabase
 
-Este diretório guarda a configuração e as migrações SQL do Supabase. O frontend continua sendo um site estático, preparado para conversar com Supabase usando a chave pública anon; autenticação será feita pelo Supabase Auth. Não há servidor próprio nesta etapa.
+Este diretório guarda a configuração e as migrações SQL do Supabase. O frontend é estático e conversa com o banco usando a chave publishable; autenticação é gerenciada pelo Supabase Auth. Não há servidor próprio nesta etapa.
 
 ## Aplicar o esquema pelo painel (caminho mais simples)
 
@@ -19,8 +19,8 @@ Para desenvolvimento local, a partir de `backend/`, use `supabase start` e `supa
 
 ## Configuração do cliente
 
-Duplique `../frontend/assets/supabase-config.example.js` com o nome `supabase-config.js` e preencha `url` e `publishableKey` com os valores do painel do Supabase. O módulo `../frontend/assets/supabase-client.js` carrega esse arquivo e cria o cliente sob demanda. A URL e a chave publishable são públicas e podem ser publicadas junto do site; a chave `secret`/`service_role` é privada e nunca deve ir ao navegador ou ao GitHub.
+Edite `../frontend/assets/supabase-config.js` e preencha `url` e `publishableKey` com os valores do painel do Supabase. O módulo `../frontend/assets/supabase-client.js` carrega esse arquivo e cria o cliente sob demanda. A URL e a chave publishable são públicas e podem ser publicadas junto do site; a chave `secret`/`service_role` é privada e nunca deve ir ao navegador ou ao GitHub.
 
 ## Estado da integração
 
-A migração prepara perfis, catálogo, cursos salvos, progresso, rascunhos e contatos. A interface ainda usa armazenamento local nos formulários e painéis; conectar essas telas ao Supabase é a próxima etapa após criar o projeto e configurar suas chaves.
+Com a URL e a chave publishable configuradas, cadastro/login, cursos salvos, progresso, rascunhos de instrutor e mensagens de contato usam Supabase. A inscrição da newsletter ainda é apenas local. Sem a configuração do frontend, o site mantém os fluxos locais de demonstração.

@@ -1,28 +1,26 @@
-// Cliente Supabase carregado sob demanda. A chave anon é pública; a segurança
+// Cliente Supabase carregado sob demanda. A chave publishable é pública; a segurança
 // dos dados deve ser aplicada pelas políticas RLS do banco.
-export async function getSupabase() {
-  let config = window.EDUCAIF_SUPABASE_CONFIG;
-  if (!config) {
-    await new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'assets/supabase-config.js';
-      script.onload = resolve;
-      script.onerror = resolve;
-      document.head.append(script);
-    });
-    config = window.EDUCAIF_SUPABASE_CONFIG;
-  }
-  const publicKey = config?.publishableKey || config?.anonKey;
-  if (!config?.url || !publicKey || config.url.includes('SEU_PROJECT_REF')) {
-    return null;
-  }
+let clientPromise;
 
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-  return createClient(config.url, publicKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true
-    }
-  });
+export function isSupabaseConfigured() {
+  const config = window.EDUCAIF_SUPABASE_CONFIG;
+  const publicKey = config?.publishableKey || config?.anonKey;
+  return Boolean(config?.url && publicKey && !config.url.includes('SEU_PROJECT_REF') && !publicKey.includes('SUBSTITUA_'));
+}
+
+export function getSupabase() {
+  if (!isSupabaseConfigured()) return Promise.resolve(null);
+  if (!clientPromise) clientPromise = (async () => {
+    const config = window.EDUCAIF_SUPABASE_CONFIG;
+    const publicKey = config.publishableKey || config.anonKey;
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+    return createClient(config.url, publicKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    });
+  })();
+  return clientPromise;
 }
