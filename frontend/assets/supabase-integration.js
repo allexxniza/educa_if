@@ -20,9 +20,20 @@ const feedback = (form, message, isError = false) => {
 };
 const friendlyError = (error) => {
   const message = String(error?.message || '');
+  const code = String(error?.code || error?.error_code || '');
+  if (code === '42501' || /row-level security policy|permission denied/i.test(message)) {
+    return 'O Supabase recusou o salvamento. Confira se seu perfil em public.profiles está como instrutor e se a política RLS da tabela instructor_drafts foi aplicada.';
+  }
+  if (code === '42P01' || /relation .* does not exist/i.test(message)) {
+    return 'A tabela de rascunhos não foi encontrada no Supabase. Aplique a migration que cria instructor_drafts.';
+  }
   if (/invalid login credentials/i.test(message)) return 'E-mail ou senha incorretos.';
   if (/already registered/i.test(message)) return 'Este e-mail já tem uma conta. Faça login.';
   if (/email not confirmed/i.test(message)) return 'Confirme seu e-mail antes de entrar.';
+  if (code === 'email_address_not_authorized' || /email address not authorized/i.test(message)) return 'O envio de confirmação do Supabase está limitado aos e-mails da equipe do projeto. Configure um SMTP próprio para aceitar outros endereços.';
+  if (code === 'over_email_send_rate_limit' || /email rate limit exceeded|too many requests/i.test(message)) return 'O limite de envio de confirmações do Supabase foi atingido. Aguarde ou configure um SMTP próprio.';
+  if (code === 'email_exists' || /user already registered|email already exists/i.test(message)) return 'Este e-mail já possui uma conta. Tente entrar ou use a recuperação de senha.';
+  if (code === 'email_address_invalid' || /invalid email/i.test(message)) return 'Esse endereço de e-mail não é aceito. Confira e use um endereço válido.';
   if (/fetch|network/i.test(message)) return 'Não foi possível conectar ao Supabase. Confira a conexão e a configuração.';
   return 'Não foi possível concluir. Confira os dados e tente novamente.';
 };
@@ -315,7 +326,11 @@ function installDataForms() {
         if (listError) throw listError;
         write(DRAFTS_KEY, drafts.map(draft => ({ ...draft, email: account.email, createdAt: draft.created_at })));
         if (typeof window.renderInstructorDashboard === 'function') window.renderInstructorDashboard();
-      } catch (error) { feedback(form, friendlyError(error), true); if (button) button.disabled = false; }
+      } catch (error) {
+        console.error('Falha ao salvar rascunho do curso:', error);
+        feedback(form, friendlyError(error), true);
+        if (button) button.disabled = false;
+      }
     })();
   }, true);
 }
