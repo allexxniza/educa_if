@@ -27,6 +27,7 @@ const friendlyError = (error) => {
   if (code === '42P01' || /relation .* does not exist/i.test(message)) {
     return 'A tabela de rascunhos não foi encontrada no Supabase. Aplique a migration que cria instructor_drafts.';
   }
+  if (/informe pelo menos um módulo/i.test(message)) return message;
   if (/invalid login credentials/i.test(message)) return 'E-mail ou senha incorretos.';
   if (/already registered/i.test(message)) return 'Este e-mail já tem uma conta. Faça login.';
   if (/email not confirmed/i.test(message)) return 'Confirme seu e-mail antes de entrar.';
@@ -90,7 +91,7 @@ async function syncUserData(user) {
   }
 
   if (user.role === 'instrutor') {
-    const { data, error } = await supabase.from('instructor_drafts').select('title,category,description,created_at').order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('instructor_drafts').select('id,title,category,audience,objective,description,modules,created_at').order('created_at', { ascending: false });
     if (!error) write(DRAFTS_KEY, data.map(draft => ({ ...draft, email: user.email, createdAt: draft.created_at })));
     else console.warn('Rascunhos não foram sincronizados:', error.message);
   }
@@ -314,18 +315,25 @@ function installDataForms() {
         const user = sessionData.session?.user;
         if (!user) throw new Error('Entre novamente para salvar o rascunho.');
         const data = new FormData(form);
-        const { error } = await supabase.from('instructor_drafts').insert({
+        const moduleTitles = String(data.get('modules')).split(/\r?\n/).map(title => title.trim()).filter(Boolean);
+        if (!moduleTitles.length) throw new Error('Informe pelo menos um módulo para o curso.');
+        const { data: savedDraft, error } = await supabase.from('instructor_drafts').insert({
           instructor_id: user.id,
           title: String(data.get('title')).trim(),
           category: String(data.get('category')),
-          description: String(data.get('description')).trim()
-        });
+          audience: String(data.get('audience')).trim(),
+          objective: String(data.get('objective')).trim(),
+          description: String(data.get('description')).trim(),
+          modules: moduleTitles.map((title, index) => ({ title, position: index + 1 }))
+        }).select('id,title,category,audience,objective,description,modules,created_at').single();
         if (error) throw error;
         const account = read(ACTIVE_KEY, {});
-        const { data: drafts, error: listError } = await supabase.from('instructor_drafts').select('title,category,description,created_at').order('created_at', { ascending: false });
-        if (listError) throw listError;
-        write(DRAFTS_KEY, drafts.map(draft => ({ ...draft, email: account.email, createdAt: draft.created_at })));
+        const drafts = read(DRAFTS_KEY, []).filter(draft => draft.email !== account.email);
+        drafts.unshift({ ...savedDraft, email: account.email, createdAt: savedDraft.created_at });
+        write(DRAFTS_KEY, drafts);
+        form.reset();
         if (typeof window.renderInstructorDashboard === 'function') window.renderInstructorDashboard();
+        feedback(document.querySelector('#draft-course-form'), 'Curso salvo como rascunho na sua conta. Você já pode continuar planejando os módulos.');
       } catch (error) {
         console.error('Falha ao salvar rascunho do curso:', error);
         feedback(form, friendlyError(error), true);
