@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('./', import.meta.url));
 const webRoot = resolve(projectRoot, 'frontend');
-const port = Number(process.env.PORT || 8000);
+const port = Number(process.env.PORT || 8788);
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',

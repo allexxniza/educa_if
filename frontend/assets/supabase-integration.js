@@ -21,13 +21,28 @@ const feedback = (form, message, isError = false) => {
 const friendlyError = (error) => {
   const message = String(error?.message || '');
   const code = String(error?.code || error?.error_code || '');
+  if (
+    code === 'PGRST204' || code === '42703' ||
+    /could not find the .* column|column .* does not exist|schema cache.*column/i.test(message)
+  ) {
+    return 'O banco ainda não tem os campos do construtor de cursos. No Supabase, abra o SQL Editor e execute o arquivo backend/supabase/migrations/202612010003_instructor_course_builder.sql.';
+  }
   if (code === '42501' || /row-level security policy|permission denied/i.test(message)) {
     return 'O Supabase recusou o salvamento. Confira se seu perfil em public.profiles está como instrutor e se a política RLS da tabela instructor_drafts foi aplicada.';
   }
-  if (code === '42P01' || /relation .* does not exist/i.test(message)) {
+  if (code === '42P01' || /relation .* does not exist|table .* not found/i.test(message)) {
     return 'A tabela de rascunhos não foi encontrada no Supabase. Aplique a migration que cria instructor_drafts.';
   }
-  if (/informe pelo menos um módulo/i.test(message)) return message;
+  if (/informe pelo menos um módulo|preencha o título e o conteúdo|entre novamente para salvar/i.test(message)) return message;
+  if (code === '23502' || /not-null constraint/i.test(message)) {
+    return 'Faltam dados obrigatórios. Confira título, área, público, objetivo, apresentação e o título e conteúdo de cada módulo.';
+  }
+  if (code === '23503' || /foreign key constraint/i.test(message)) {
+    return 'O perfil do instrutor não foi encontrado no banco. Saia da conta, entre novamente e tente salvar.';
+  }
+  if (code === 'PGRST116') {
+    return 'O Supabase não retornou o curso salvo. Confira se você está editando um rascunho da sua própria conta e se as políticas RLS foram aplicadas.';
+  }
   if (/invalid login credentials/i.test(message)) return 'E-mail ou senha incorretos.';
   if (/already registered/i.test(message)) return 'Este e-mail já tem uma conta. Faça login.';
   if (/email not confirmed/i.test(message)) return 'Confirme seu e-mail antes de entrar.';
@@ -36,7 +51,10 @@ const friendlyError = (error) => {
   if (code === 'email_exists' || /user already registered|email already exists/i.test(message)) return 'Este e-mail já possui uma conta. Tente entrar ou use a recuperação de senha.';
   if (code === 'email_address_invalid' || /invalid email/i.test(message)) return 'Esse endereço de e-mail não é aceito. Confira e use um endereço válido.';
   if (/fetch|network/i.test(message)) return 'Não foi possível conectar ao Supabase. Confira a conexão e a configuração.';
-  return 'Não foi possível concluir. Confira os dados e tente novamente.';
+  const detail = [code, message].filter(Boolean).join(' — ');
+  return detail
+    ? `O Supabase não concluiu o salvamento (${detail}). Confira o Console do navegador para ver os detalhes.`
+    : 'Não foi possível concluir. Confira os dados e tente novamente. Abra o Console do navegador (F12) para ver o erro detalhado.';
 };
 
 async function getProfile(user) {
