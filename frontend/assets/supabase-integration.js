@@ -379,8 +379,12 @@ function installDataForms() {
         const modules = [...form.querySelectorAll('.module-editor-row')].map((row, index) => ({
           title: row.querySelector('[data-module-title]').value.trim(),
           content: row.querySelector('[data-module-content]').value.trim(),
+          video_url: row.querySelector('[data-module-video]').value.trim(),
           position: index + 1
         }));
+        if (modules.some(module => module.video_url && !getVideoEmbedUrl(module.video_url))) {
+          throw new Error('Use um link válido de vídeo do YouTube ou Vimeo.');
+        }
         if (!modules.length || modules.some(module => !module.title || !module.content)) throw new Error('Preencha o título e o conteúdo de todos os módulos.');
         const draftId = String(data.get('draftId') || '');
         const status = event.submitter?.id === 'publish-from-editor' ? 'publicado' : 'rascunho';
@@ -431,6 +435,33 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 }
 
+function getVideoEmbedUrl(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) {
+      const id = host === 'youtu.be'
+        ? url.pathname.split('/').filter(Boolean)[0]
+        : url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/)?.[1];
+      return id && /^[\w-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : '';
+    }
+    if (['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'].includes(host)) {
+      const id = url.pathname.split('/').filter(Boolean).find(part => /^\d+$/.test(part));
+      return id ? `https://player.vimeo.com/video/${id}` : '';
+    }
+  } catch {}
+  return '';
+}
+
+function renderPublishedModule(module, index) {
+  const videoUrl = getVideoEmbedUrl(module.video_url);
+  const video = videoUrl
+    ? `<div class="module-video"><iframe src="${videoUrl}" title="Videoaula: ${escapeHtml(module.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+    : '';
+  return `<details class="module" ${index === 0 ? 'open' : ''}><summary><span>${index + 1}. ${escapeHtml(module.title)}</span><span>Aula</span></summary><div class="module-content">${escapeHtml(module.content).replace(/\n/g, '<br>')}${video}</div></details>`;
+}
+
 async function renderPublishedCourse() {
   const root = document.querySelector('#course-detail');
   const id = new URLSearchParams(location.search).get('id');
@@ -444,7 +475,7 @@ async function renderPublishedCourse() {
   }
   const modules = Array.isArray(course.modules) ? course.modules : [];
   document.title = `${course.title} | EducaIF`;
-  root.innerHTML = `<section class="course-intro"><div class="container course-intro-grid"><div class="course-intro-copy"><p class="breadcrumbs"><a href="index.html">Início</a> / <a href="catalogo.html">Cursos</a> / ${escapeHtml(course.category)}</p><p class="eyebrow">CURSO DA COMUNIDADE · ${escapeHtml(course.category).toUpperCase()}</p><h1>${escapeHtml(course.title)}</h1><p>${escapeHtml(course.description)}</p><div class="course-facts"><span>${modules.length} módulos</span><span>Online</span><span>Curso EducaIF</span></div></div><aside class="enroll-card"><div class="course-art technology"><span class="art-number">✳</span><span class="art-category">EDUCAIF</span></div><strong class="enroll-price">Gratuito</strong><p>Curso publicado por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="catalogo.html">Explorar outros cursos</a></aside></div></section><section class="section"><div class="container course-body"><div><p class="eyebrow">SOBRE O CURSO</p><h2>O que você vai aprender</h2><div class="learning-points"><div class="learning-point">${escapeHtml(course.objective)}</div><div class="learning-point">Público: ${escapeHtml(course.audience)}</div></div><h2>Conteúdo do curso</h2><div class="module-list">${modules.map((module, index) => `<details class="module" ${index === 0 ? 'open' : ''}><summary><span>${index + 1}. ${escapeHtml(module.title)}</span><span>Aula</span></summary><div class="module-content">${escapeHtml(module.content).replace(/\n/g, '<br>')}</div></details>`).join('')}</div></div><aside class="course-sidebar"><h3>Quem ensina</h3><p class="instructor-bio">Curso desenvolvido por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="sobre.html#contato">Falar com a equipe</a></aside></div></section>`;
+  root.innerHTML = `<section class="course-intro"><div class="container course-intro-grid"><div class="course-intro-copy"><p class="breadcrumbs"><a href="index.html">Início</a> / <a href="catalogo.html">Cursos</a> / ${escapeHtml(course.category)}</p><p class="eyebrow">CURSO DA COMUNIDADE · ${escapeHtml(course.category).toUpperCase()}</p><h1>${escapeHtml(course.title)}</h1><p>${escapeHtml(course.description)}</p><div class="course-facts"><span>${modules.length} módulos</span><span>Online</span><span>Curso EducaIF</span></div></div><aside class="enroll-card"><div class="course-art technology"><span class="art-number">✳</span><span class="art-category">EDUCAIF</span></div><strong class="enroll-price">Gratuito</strong><p>Curso publicado por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="catalogo.html">Explorar outros cursos</a></aside></div></section><section class="section"><div class="container course-body"><div><p class="eyebrow">SOBRE O CURSO</p><h2>O que você vai aprender</h2><div class="learning-points"><div class="learning-point">${escapeHtml(course.objective)}</div><div class="learning-point">Público: ${escapeHtml(course.audience)}</div></div><h2>Conteúdo do curso</h2><div class="module-list">${modules.map(renderPublishedModule).join('')}</div></div><aside class="course-sidebar"><h3>Quem ensina</h3><p class="instructor-bio">Curso desenvolvido por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="sobre.html#contato">Falar com a equipe</a></aside></div></section>`;
 }
 
 async function start() {
