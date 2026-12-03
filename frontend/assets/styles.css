@@ -51,6 +51,10 @@ body[data-page="register-student"] .auth-card input[name="password"],body[data-p
 .module-remove{margin-top:-8px}
 .draft-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .draft-actions .button{min-height:38px;padding:8px 12px;font-size:11px}
+.draft-actions .button-danger{border-color:#c43c4b;background:#fff0f1;color:#9e2634}
+.draft-actions .button-danger:hover{background:#c43c4b;color:#fff}
+:root[data-theme="dark"] .draft-actions .button-danger{border-color:#9d4350;background:#39232a;color:#ffb5bd}
+:root[data-theme="dark"] .draft-actions .button-danger:hover{background:#9d4350;color:#fff}
 .draft-status[data-status="publicado"]{background:#e4f6ec;color:#207044}
 .draft-form>button[type="submit"]{margin:0 8px 8px 0}
 .draft-form #publish-from-editor[hidden],.draft-form #cancel-course-edit[hidden]{display:none}

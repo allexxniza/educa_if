@@ -267,7 +267,8 @@ function installDataForms() {
     const progressButton = target?.closest('[data-progress]');
     const logoutButton = target?.closest('.nav-logout');
     const publishButton = target?.closest('[data-publish-draft]');
-    if (!saveButton && !progressButton && !logoutButton && !publishButton) return;
+    const deleteDraftButton = target?.closest('[data-delete-draft]');
+    if (!saveButton && !progressButton && !logoutButton && !publishButton && !deleteDraftButton) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     void (async () => {
@@ -279,6 +280,24 @@ function installDataForms() {
           localStorage.removeItem(SAVED_KEY);
           localStorage.removeItem(DRAFTS_KEY);
           location.href = 'index.html';
+          return;
+        }
+        if (deleteDraftButton) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const user = sessionData.session?.user;
+          if (!user) throw new Error('Entre novamente como instrutor para desistir do curso.');
+          const draft = read(DRAFTS_KEY, []).find(item => String(item.id) === deleteDraftButton.dataset.deleteDraft);
+          if (!draft) throw new Error('Não encontrei este curso na sua conta. Atualize o painel e tente novamente.');
+          if (!window.confirm(`Desistir de "${draft.title}"? O curso e seus módulos serão excluídos permanentemente.`)) return;
+          const { error } = await supabase.from('instructor_drafts')
+            .delete()
+            .eq('id', draft.id)
+            .eq('instructor_id', user.id);
+          if (error) throw error;
+          await refreshInstructorDrafts(user);
+          await loadPublishedCatalog();
+          if (typeof window.renderInstructorDashboard === 'function') window.renderInstructorDashboard();
+          window.alert('Curso e módulos excluídos.');
           return;
         }
         if (publishButton) {
