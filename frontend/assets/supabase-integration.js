@@ -3,6 +3,8 @@ import { getSupabase, isSupabaseConfigured } from './supabase-client.js';
 const ACTIVE_KEY = 'educaif-active';
 const SAVED_KEY = 'educaif-enrollments';
 const DRAFTS_KEY = 'educaif-teacher-drafts';
+const COMMUNITY_ENROLLMENTS_KEY = 'educaif-community-enrollments';
+const PENDING_COMMUNITY_ENROLLMENT_KEY = 'educaif-pending-community-enrollment';
 let supabase;
 let activeUser;
 
@@ -27,8 +29,14 @@ const friendlyError = (error) => {
   ) {
     return 'O banco ainda não tem os campos do construtor de cursos. No Supabase, abra o SQL Editor e execute o arquivo backend/supabase/migrations/202612010003_instructor_course_builder.sql.';
   }
+  if ((code === '42501' || /row-level security policy|permission denied/i.test(message)) && /course_enrollments/i.test(message)) {
+    return 'A matrícula exige uma conta cadastrada como aluno. Confira também se a migration de matrículas foi executada no Supabase.';
+  }
   if (code === '42501' || /row-level security policy|permission denied/i.test(message)) {
     return 'O Supabase recusou o salvamento. Confira se seu perfil em public.profiles está como instrutor e se a política RLS da tabela instructor_drafts foi aplicada.';
+  }
+  if ((code === '42P01' || code === 'PGRST205') && /course_enrollments/i.test(message)) {
+    return 'A tabela de matrículas ainda não existe. Execute a migration 202612030001_community_course_enrollments.sql no SQL Editor do Supabase.';
   }
   if (code === '42P01' || /relation .* does not exist|table .* not found/i.test(message)) {
     return 'A tabela de rascunhos não foi encontrada no Supabase. Aplique a migration que cria instructor_drafts.';
@@ -114,6 +122,25 @@ async function syncUserData(user) {
     else console.warn('Rascunhos não foram sincronizados:', error.message);
   }
 
+  if (user.role === 'aluno') {
+    const { data: enrollments, error: enrollmentError } = await supabase
+      .from('course_enrollments').select('course_id,enrolled_at').eq('student_id', user.id);
+    if (enrollmentError) {
+      console.warn('Matrículas de cursos da comunidade não foram sincronizadas:', enrollmentError.message);
+    } else if (!enrollments.length) {
+      write(COMMUNITY_ENROLLMENTS_KEY, []);
+    } else {
+      const { data: courses, error: coursesError } = await supabase.from('instructor_drafts')
+        .select('id,title,category,audience,objective,description,modules,status,created_at')
+        .in('id', enrollments.map(item => item.course_id)).eq('status', 'publicado');
+      if (coursesError) console.warn('Cursos matriculados não foram carregados:', coursesError.message);
+      else write(COMMUNITY_ENROLLMENTS_KEY, courses.map(course => ({
+        ...course,
+        enrolled_at: enrollments.find(item => item.course_id === course.id)?.enrolled_at
+      })));
+    }
+  }
+
   if (document.querySelector('#student-dashboard') && typeof window.renderStudentDashboard === 'function') window.renderStudentDashboard();
   if (document.querySelector('#instructor-dashboard') && typeof window.renderInstructorDashboard === 'function') window.renderInstructorDashboard();
 
@@ -122,6 +149,13 @@ async function syncUserData(user) {
   if (courseButton && read(SAVED_KEY, []).some(item => item.email === user.email && item.course === slug)) {
     courseButton.textContent = 'Salvo na minha área';
     courseButton.disabled = true;
+  }
+  const communityButton = document.querySelector('#community-enroll-button');
+  if (communityButton && read(COMMUNITY_ENROLLMENTS_KEY, []).some(course => course.id === communityButton.dataset.courseId)) {
+    communityButton.textContent = 'Você já está matriculado';
+    communityButton.disabled = true;
+    const link = document.querySelector('#community-enrollment-dashboard-link');
+    if (link) link.hidden = false;
   }
 }
 
@@ -241,6 +275,30 @@ async function saveCourse(courseSlug, button) {
   }
 }
 
+async function enrollCommunityCourse(courseId, button) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user) {
+    sessionStorage.setItem(PENDING_COMMUNITY_ENROLLMENT_KEY, courseId);
+    location.href = `login.html?next=${encodeURIComponent(`curso.html?id=${courseId}`)}`;
+    return;
+  }
+  const profile = await getProfile(user);
+  if (profile.role !== 'aluno') throw new Error('A matrícula está disponível para contas de aluno.');
+  const { error } = await supabase.from('course_enrollments').insert(
+    { student_id: user.id, course_id: courseId }
+  );
+  if (error && error.code !== '23505') throw error;
+  await syncUserData({ id: user.id, email: user.email, role: profile.role });
+  if (button) {
+    button.textContent = 'Você já está matriculado';
+    button.disabled = true;
+  }
+  const link = document.querySelector('#community-enrollment-dashboard-link');
+  if (link) link.hidden = false;
+  window.alert('Matrícula realizada! O curso está na sua área de aluno.');
+}
+
 function installDataForms() {
   interceptSubmit('#contact-form', async form => {
     const data = new FormData(form);
@@ -268,7 +326,8 @@ function installDataForms() {
     const logoutButton = target?.closest('.nav-logout');
     const publishButton = target?.closest('[data-publish-draft]');
     const deleteDraftButton = target?.closest('[data-delete-draft]');
-    if (!saveButton && !progressButton && !logoutButton && !publishButton && !deleteDraftButton) return;
+    const communityEnrollButton = target?.closest('#community-enroll-button');
+    if (!saveButton && !progressButton && !logoutButton && !publishButton && !deleteDraftButton && !communityEnrollButton) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     void (async () => {
@@ -280,6 +339,11 @@ function installDataForms() {
           localStorage.removeItem(SAVED_KEY);
           localStorage.removeItem(DRAFTS_KEY);
           location.href = 'index.html';
+          return;
+        }
+        if (communityEnrollButton) {
+          communityEnrollButton.disabled = true;
+          await enrollCommunityCourse(communityEnrollButton.dataset.courseId, communityEnrollButton);
           return;
         }
         if (deleteDraftButton) {
@@ -351,6 +415,7 @@ function installDataForms() {
       } catch (error) {
         console.error('Falha ao salvar no Supabase:', error);
         window.alert(friendlyError(error));
+        if (communityEnrollButton?.isConnected) communityEnrollButton.disabled = false;
         if (saveButton?.isConnected) {
           saveButton.disabled = false;
           saveButton.textContent = 'Salvar na minha área';
@@ -467,7 +532,7 @@ async function renderPublishedCourse() {
   const id = new URLSearchParams(location.search).get('id');
   if (!root || !/^[0-9a-f-]{36}$/i.test(id || '')) return;
   const { data: course, error } = await supabase.from('instructor_drafts')
-    .select('title,category,audience,objective,description,modules,status,created_at')
+    .select('id,title,category,audience,objective,description,modules,status,created_at')
     .eq('id', id).eq('status', 'publicado').maybeSingle();
   if (error || !course) {
     root.innerHTML = '<section class="section"><div class="container"><h1>Curso indisponível</h1><p>Este curso pode ter sido retirado do catálogo.</p><a class="button button-outline" href="catalogo.html">Voltar ao catálogo</a></div></section>';
@@ -476,6 +541,26 @@ async function renderPublishedCourse() {
   const modules = Array.isArray(course.modules) ? course.modules : [];
   document.title = `${course.title} | EducaIF`;
   root.innerHTML = `<section class="course-intro"><div class="container course-intro-grid"><div class="course-intro-copy"><p class="breadcrumbs"><a href="index.html">Início</a> / <a href="catalogo.html">Cursos</a> / ${escapeHtml(course.category)}</p><p class="eyebrow">CURSO DA COMUNIDADE · ${escapeHtml(course.category).toUpperCase()}</p><h1>${escapeHtml(course.title)}</h1><p>${escapeHtml(course.description)}</p><div class="course-facts"><span>${modules.length} módulos</span><span>Online</span><span>Curso EducaIF</span></div></div><aside class="enroll-card"><div class="course-art technology"><span class="art-number">✳</span><span class="art-category">EDUCAIF</span></div><strong class="enroll-price">Gratuito</strong><p>Curso publicado por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="catalogo.html">Explorar outros cursos</a></aside></div></section><section class="section"><div class="container course-body"><div><p class="eyebrow">SOBRE O CURSO</p><h2>O que você vai aprender</h2><div class="learning-points"><div class="learning-point">${escapeHtml(course.objective)}</div><div class="learning-point">Público: ${escapeHtml(course.audience)}</div></div><h2>Conteúdo do curso</h2><div class="module-list">${modules.map(renderPublishedModule).join('')}</div></div><aside class="course-sidebar"><h3>Quem ensina</h3><p class="instructor-bio">Curso desenvolvido por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="sobre.html#contato">Falar com a equipe</a></aside></div></section>`;
+}
+
+function addCommunityEnrollmentAction() {
+  const card = document.querySelector('#course-detail .enroll-card');
+  const courseId = new URLSearchParams(location.search).get('id');
+  if (!card || !/^[0-9a-f-]{36}$/i.test(courseId || '')) return;
+  const catalogLink = card.querySelector('a[href="catalogo.html"]');
+  const button = document.createElement('button');
+  button.className = 'button button-dark button-full';
+  button.id = 'community-enroll-button';
+  button.dataset.courseId = courseId;
+  button.textContent = 'Matricular-se gratuitamente';
+  const dashboardLink = document.createElement('a');
+  dashboardLink.className = 'button button-outline button-full';
+  dashboardLink.id = 'community-enrollment-dashboard-link';
+  dashboardLink.href = 'minha-area.html';
+  dashboardLink.textContent = 'Abrir minha área de aluno';
+  dashboardLink.hidden = true;
+  card.insertBefore(button, catalogLink);
+  card.insertBefore(dashboardLink, catalogLink);
 }
 
 async function start() {
@@ -497,10 +582,17 @@ async function start() {
     supabase = await getSupabase();
     await loadPublishedCatalog();
     await renderPublishedCourse();
+    addCommunityEnrollmentAction();
     const { data: { session }, error } = await supabase.auth.getSession();
     if (error) throw error;
     if (session?.user) {
       const user = await cacheUser(session.user);
+      const pendingCommunity = sessionStorage.getItem(PENDING_COMMUNITY_ENROLLMENT_KEY);
+      if (pendingCommunity && location.pathname.endsWith('/curso.html')) {
+        sessionStorage.removeItem(PENDING_COMMUNITY_ENROLLMENT_KEY);
+        if (user.role === 'aluno') await enrollCommunityCourse(pendingCommunity, document.querySelector('#community-enroll-button'));
+        else window.alert('Entre com uma conta de aluno para se matricular neste curso.');
+      }
       const pending = sessionStorage.getItem('educaif-pending-course');
       if (pending && (document.querySelector('#login-form') || document.querySelector('#register-form'))) {
         await saveCourse(pending);
