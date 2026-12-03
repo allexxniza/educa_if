@@ -91,7 +91,7 @@ async function syncUserData(user) {
   }
 
   if (user.role === 'instrutor') {
-    const { data, error } = await supabase.from('instructor_drafts').select('id,title,category,audience,objective,description,modules,created_at').order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('instructor_drafts').select('id,title,category,audience,objective,description,modules,status,created_at').eq('instructor_id', user.id).order('created_at', { ascending: false });
     if (!error) write(DRAFTS_KEY, data.map(draft => ({ ...draft, email: user.email, createdAt: draft.created_at })));
     else console.warn('Rascunhos não foram sincronizados:', error.message);
   }
@@ -248,7 +248,8 @@ function installDataForms() {
     const saveButton = target?.closest('#enroll-button');
     const progressButton = target?.closest('[data-progress]');
     const logoutButton = target?.closest('.nav-logout');
-    if (!saveButton && !progressButton && !logoutButton) return;
+    const publishButton = target?.closest('[data-publish-draft]');
+    if (!saveButton && !progressButton && !logoutButton && !publishButton) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     void (async () => {
@@ -260,6 +261,29 @@ function installDataForms() {
           localStorage.removeItem(SAVED_KEY);
           localStorage.removeItem(DRAFTS_KEY);
           location.href = 'index.html';
+          return;
+        }
+        if (publishButton) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const user = sessionData.session?.user;
+          if (!user) throw new Error('Entre novamente como instrutor para publicar o curso.');
+          const draft = read(DRAFTS_KEY, []).find(item => String(item.id) === publishButton.dataset.publishDraft);
+          if (!draft) throw new Error('Não encontrei este curso na sua conta. Atualize o painel e tente novamente.');
+          const status = publishButton.dataset.status === 'publicado' ? 'rascunho' : 'publicado';
+          if (status === 'publicado') {
+            const modules = Array.isArray(draft.modules) ? draft.modules : [];
+            if (!modules.length || modules.some(module => !module.title || !module.content)) {
+              window.alert('Antes de publicar, edite o curso e preencha o título e o conteúdo de cada módulo.');
+              return;
+            }
+            if (!window.confirm('Publicar este curso no catálogo para que os alunos possam acessar?')) return;
+          }
+          const { error } = await supabase.from('instructor_drafts').update({ status }).eq('id', draft.id);
+          if (error) throw error;
+          await refreshInstructorDrafts(user);
+          await loadPublishedCatalog();
+          if (typeof window.renderInstructorDashboard === 'function') window.renderInstructorDashboard();
+          window.alert(status === 'publicado' ? 'Curso publicado no catálogo do EducaIF.' : 'Curso retirado do catálogo e salvo como rascunho.');
           return;
         }
         if (saveButton) {
@@ -315,25 +339,33 @@ function installDataForms() {
         const user = sessionData.session?.user;
         if (!user) throw new Error('Entre novamente para salvar o rascunho.');
         const data = new FormData(form);
-        const moduleTitles = String(data.get('modules')).split(/\r?\n/).map(title => title.trim()).filter(Boolean);
-        if (!moduleTitles.length) throw new Error('Informe pelo menos um módulo para o curso.');
-        const { data: savedDraft, error } = await supabase.from('instructor_drafts').insert({
-          instructor_id: user.id,
+        const modules = [...form.querySelectorAll('.module-editor-row')].map((row, index) => ({
+          title: row.querySelector('[data-module-title]').value.trim(),
+          content: row.querySelector('[data-module-content]').value.trim(),
+          position: index + 1
+        }));
+        if (!modules.length || modules.some(module => !module.title || !module.content)) throw new Error('Preencha o título e o conteúdo de todos os módulos.');
+        const draftId = String(data.get('draftId') || '');
+        const status = event.submitter?.id === 'publish-from-editor' ? 'publicado' : 'rascunho';
+        const values = {
           title: String(data.get('title')).trim(),
           category: String(data.get('category')),
           audience: String(data.get('audience')).trim(),
           objective: String(data.get('objective')).trim(),
           description: String(data.get('description')).trim(),
-          modules: moduleTitles.map((title, index) => ({ title, position: index + 1 }))
-        }).select('id,title,category,audience,objective,description,modules,created_at').single();
+          modules,
+          status
+        };
+        const query = draftId && !draftId.startsWith('local-')
+          ? supabase.from('instructor_drafts').update(values).eq('id', draftId)
+          : supabase.from('instructor_drafts').insert({ ...values, instructor_id: user.id });
+        const { data: savedDraft, error } = await query.select('id,title,category,audience,objective,description,modules,status,created_at').single();
         if (error) throw error;
-        const account = read(ACTIVE_KEY, {});
-        const drafts = read(DRAFTS_KEY, []).filter(draft => draft.email !== account.email);
-        drafts.unshift({ ...savedDraft, email: account.email, createdAt: savedDraft.created_at });
-        write(DRAFTS_KEY, drafts);
+        await refreshInstructorDrafts(user);
         form.reset();
         if (typeof window.renderInstructorDashboard === 'function') window.renderInstructorDashboard();
-        feedback(document.querySelector('#draft-course-form'), 'Curso salvo como rascunho na sua conta. Você já pode continuar planejando os módulos.');
+        await loadPublishedCatalog();
+        window.alert(status === 'publicado' ? 'Curso publicado no catálogo do EducaIF.' : 'Rascunho salvo na sua conta EducaIF.');
       } catch (error) {
         console.error('Falha ao salvar rascunho do curso:', error);
         feedback(form, friendlyError(error), true);
@@ -341,6 +373,41 @@ function installDataForms() {
       }
     })();
   }, true);
+}
+
+async function refreshInstructorDrafts(user) {
+  const { data, error } = await supabase.from('instructor_drafts').select('id,title,category,audience,objective,description,modules,status,created_at').eq('instructor_id', user.id).order('created_at', { ascending: false });
+  if (error) throw error;
+  write(DRAFTS_KEY, data.map(draft => ({ ...draft, email: user.email, createdAt: draft.created_at })));
+}
+
+async function loadPublishedCatalog() {
+  const { data, error } = await supabase.from('instructor_drafts').select('id,title,category,audience,objective,description,modules,status,created_at').eq('status', 'publicado').order('created_at', { ascending: false });
+  if (error) {
+    console.warn('Cursos publicados não foram carregados:', error.message);
+    return;
+  }
+  window.setInstructorCourses?.(data);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+}
+
+async function renderPublishedCourse() {
+  const root = document.querySelector('#course-detail');
+  const id = new URLSearchParams(location.search).get('id');
+  if (!root || !/^[0-9a-f-]{36}$/i.test(id || '')) return;
+  const { data: course, error } = await supabase.from('instructor_drafts')
+    .select('title,category,audience,objective,description,modules,status,created_at')
+    .eq('id', id).eq('status', 'publicado').maybeSingle();
+  if (error || !course) {
+    root.innerHTML = '<section class="section"><div class="container"><h1>Curso indisponível</h1><p>Este curso pode ter sido retirado do catálogo.</p><a class="button button-outline" href="catalogo.html">Voltar ao catálogo</a></div></section>';
+    return;
+  }
+  const modules = Array.isArray(course.modules) ? course.modules : [];
+  document.title = `${course.title} | EducaIF`;
+  root.innerHTML = `<section class="course-intro"><div class="container course-intro-grid"><div class="course-intro-copy"><p class="breadcrumbs"><a href="index.html">Início</a> / <a href="catalogo.html">Cursos</a> / ${escapeHtml(course.category)}</p><p class="eyebrow">CURSO DA COMUNIDADE · ${escapeHtml(course.category).toUpperCase()}</p><h1>${escapeHtml(course.title)}</h1><p>${escapeHtml(course.description)}</p><div class="course-facts"><span>${modules.length} módulos</span><span>Online</span><span>Curso EducaIF</span></div></div><aside class="enroll-card"><div class="course-art technology"><span class="art-number">✳</span><span class="art-category">EDUCAIF</span></div><strong class="enroll-price">Gratuito</strong><p>Curso publicado por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="catalogo.html">Explorar outros cursos</a></aside></div></section><section class="section"><div class="container course-body"><div><p class="eyebrow">SOBRE O CURSO</p><h2>O que você vai aprender</h2><div class="learning-points"><div class="learning-point">${escapeHtml(course.objective)}</div><div class="learning-point">Público: ${escapeHtml(course.audience)}</div></div><h2>Conteúdo do curso</h2><div class="module-list">${modules.map((module, index) => `<details class="module" ${index === 0 ? 'open' : ''}><summary><span>${index + 1}. ${escapeHtml(module.title)}</span><span>Aula</span></summary><div class="module-content">${escapeHtml(module.content).replace(/\n/g, '<br>')}</div></details>`).join('')}</div></div><aside class="course-sidebar"><h3>Quem ensina</h3><p class="instructor-bio">Curso desenvolvido por um instrutor da comunidade EducaIF.</p><a class="button button-outline button-full" href="sobre.html#contato">Falar com a equipe</a></aside></div></section>`;
 }
 
 async function start() {
@@ -360,6 +427,8 @@ async function start() {
   installDataForms();
   try {
     supabase = await getSupabase();
+    await loadPublishedCatalog();
+    await renderPublishedCourse();
     const { data: { session }, error } = await supabase.auth.getSession();
     if (error) throw error;
     if (session?.user) {

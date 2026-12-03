@@ -42,6 +42,20 @@ body[data-page="register-student"] .auth-card input[name="password"],body[data-p
 .draft-form{scroll-margin-top:24px}
 .draft-form h2{font-size:clamp(25px,3vw,34px)}
 .field-hint{display:block;margin-top:3px;color:var(--muted);font-size:11px;font-weight:400}
+.module-builder{margin:24px 0}
+.module-builder-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:14px}
+.module-builder-heading h3{margin:0 0 5px}
+.module-editor-row{padding:16px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--cloud)}
+.module-editor-row label{display:block}
+.module-editor-row textarea{min-height:110px}
+.module-remove{margin-top:-8px}
+.draft-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.draft-actions .button{min-height:38px;padding:8px 12px;font-size:11px}
+.draft-status[data-status="publicado"]{background:#e4f6ec;color:#207044}
+.draft-form>button[type="submit"]{margin:0 8px 8px 0}
+.draft-form #publish-from-editor[hidden],.draft-form #cancel-course-edit[hidden]{display:none}
+.module-content{padding:16px 20px;color:var(--ink-soft);font-size:14px;white-space:normal}
+.module-content br{display:block;margin-bottom:8px;content:""}
 .draft-audience{font-size:12px;color:var(--muted)}
 .draft-modules{margin:12px 0 16px;padding:11px 12px;border-radius:8px;background:var(--cloud);font-size:12px}
 .draft-modules summary{cursor:pointer;font-weight:700}
@@ -49,6 +63,9 @@ body[data-page="register-student"] .auth-card input[name="password"],body[data-p
 .draft-modules li{margin:4px 0}
 :root[data-theme="dark"] .draft-modules{background:#18232d;color:var(--ink-soft)}
 :root[data-theme="dark"] .draft-modules ol{color:#c2ccd5}
+:root[data-theme="dark"] .module-editor-row{background:#18232d;border-color:var(--line)}
+:root[data-theme="dark"] .module-content{color:#c2ccd5}
+@media(max-width:760px){.module-builder-heading{align-items:flex-start;flex-direction:column}.module-builder-heading .button{width:100%}.draft-actions{flex-direction:column}.draft-actions .button{width:100%}}
 @media(min-width:761px) and (max-width:1050px){.hero{min-height:400px;padding-right:300px}.hero-copy{max-width:100%}.hero-copy h1{font-size:clamp(36px,4.1vw,48px)}.hero-art{width:300px;right:18px;top:50%;transform:translateY(-50%) scale(.8);transform-origin:right center}}
 @media(max-width:900px){.site-header{height:76px}.nav-wrap{gap:12px}.nav-toggle{display:block;order:3}.site-nav{display:none;position:absolute;left:0;right:0;top:76px;padding:14px 24px 20px;background:#fff;box-shadow:0 15px 20px rgba(0,0,0,.1);align-items:stretch;gap:0;flex-direction:column}.site-nav.is-open{display:flex}.site-nav a{padding:12px 4px;border-bottom:1px solid #e7edf2}.nav-actions{margin-left:auto}.nav-actions .button{display:none}}
 .features-section{grid-template-columns:minmax(280px,.8fr) minmax(0,1.7fr);gap:clamp(24px,4vw,54px)}.feature-grid{min-width:0;grid-template-columns:repeat(2,minmax(220px,1fr));gap:16px}.feature-card{min-width:0;min-height:176px;padding:22px}.feature-card h3{font-size:17px}.feature-card p{font-size:14px;line-height:1.55;overflow-wrap:normal}.course-grid,.catalog-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px}.course-card{min-width:0}.course-card-body{min-width:0}.course-art{text-decoration:none;align-items:stretch}.course-art .art-number{position:absolute;left:18px;bottom:10px;margin:0;line-height:.9;text-decoration:none}.course-art .art-category{right:16px;bottom:14px;max-width:58%;text-align:right;line-height:1.25;text-decoration:none}.course-card-body h3{min-height:2.3em}.course-card-body p{line-height:1.6}.feature-card p,.course-card-body p{word-break:normal;hyphens:auto}
@@ -81,3 +98,13 @@ body[data-page="register-student"] .auth-card input[name="password"],body[data-p
 @media(max-width:900px){:root[data-theme="dark"] .site-nav{background:#151b22;box-shadow:0 15px 22px rgba(0,0,0,.35)}:root[data-theme="dark"] .site-nav a{border-color:#303b46}.theme-toggle{order:2}.nav-actions{order:1}.nav-toggle{order:3}}
 .nav-profile{display:flex;align-items:center;gap:8px;text-decoration:none;font-size:13px;font-weight:600}.role-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:#e8f3fc;color:#075a9f;font-size:10px;font-weight:800;letter-spacing:.04em}.nav-logout{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700}.nav-logout:hover{color:var(--brand-blue)}:root[data-theme="dark"] .role-pill{background:#193a53;color:#a8d8ff}:root[data-theme="dark"] .nav-logout{color:#b7c3ce}@media(max-width:420px){.nav-profile-name{display:none}.nav-profile{gap:6px}.role-pill{font-size:9px;padding:3px 7px}}
 
+
+/* Ajustes finais para tablet e celular */
+html,body{max-width:100%;overflow-x:clip}
+.container,.section,.form-card,.course-card,.draft-card{min-width:0}
+input,select,textarea{max-width:100%}
+.course-card-body,.draft-card,.module-editor-row,.dashboard-welcome{overflow-wrap:anywhere}
+.draft-card .draft-modules p,.module-content{white-space:pre-line;overflow-wrap:anywhere}
+@media(min-width:761px) and (max-width:980px){#home-courses.course-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.draft-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.instructor-tools-grid{grid-template-columns:minmax(0,1.2fr) minmax(250px,.8fr);gap:16px}.draft-form{padding:24px}}
+@media(max-width:760px){#home-courses.course-grid,.draft-grid{grid-template-columns:1fr}.dashboard-content{padding-top:28px}.dashboard-welcome{padding:22px 18px}.dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-stats article:last-child{grid-column:1/-1}.instructor-tools-grid{grid-template-columns:minmax(0,1fr)}.draft-form{padding:20px}.draft-form>button[type="submit"]{width:100%;margin:0 0 10px}.module-editor-row{padding:13px}.module-builder-heading .button{min-height:46px}.course-intro-grid,.course-body,.contact-layout{grid-template-columns:minmax(0,1fr)}.course-body{gap:28px}.course-sidebar{position:static}}
+@media(max-width:380px){.container,.section,.nav-wrap,.footer-main{width:calc(100% - 28px)}.brand img{width:108px}.nav-wrap{gap:7px}.nav-actions{gap:4px}.theme-toggle{width:36px;height:36px}.nav-toggle{width:38px;padding:8px}.role-pill{display:none}.auth-content{padding-inline:14px}.auth-card,.form-card{padding:18px}.filter-panel{padding:11px;gap:8px}.filter-panel label{font-size:11px}.dashboard-stats article{padding:13px}.draft-actions .button{white-space:normal}}
